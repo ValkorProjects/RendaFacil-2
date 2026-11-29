@@ -834,7 +834,7 @@ describe('source titles (RF-12)', () => {
     expect(sourceTitle(source(1))).toBe('Salário / CLT')
   })
 
-  it('tells two employers apart in the monthly view and in the summary', async () => {
+  it('tells two employers apart in the monthly view', () => {
     const registrations = [
       registration({ incomes: [source(1, 'Empresa A'), source(2, 'Empresa B')] }),
     ]
@@ -843,12 +843,5 @@ describe('source titles (RF-12)', () => {
     expect(rows.map((row) => row.title)).toEqual(['Empresa A', 'Empresa B'])
     // The category stays as it was: the note "Tratado como salário" is written from it.
     expect(rows.map((row) => row.label)).toEqual(['Salário / CLT', 'Salário / CLT'])
-
-    const store = useIncomeStore()
-    await store.addRegistration(registrations[0]!)
-    expect(store.items.map((item) => item.label)).toEqual([
-      'Empresa A · Titular',
-      'Empresa B · Titular',
-    ])
   })
 })

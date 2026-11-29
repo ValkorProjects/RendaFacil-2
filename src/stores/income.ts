@@ -677,14 +677,6 @@ export const useIncomeStore = defineStore('income', () => {
       : (dependents.value.find((dependent) => dependent.id === income.dependentId)?.apelido ??
         'Dependente removido')
 
-  const items = computed(() =>
-    includedIncomes.value.map((income) => ({
-      id: 'income-' + income.id,
-      label: sourceTitle(income) + ' · ' + incomeOwner(income),
-      amount: String(annualIncomeAmounts(income).rendimentos_centavos),
-      icon: 'income' as const,
-    })),
-  )
   const taxableTotal = computed(() =>
     includedIncomes.value
       .filter((income) => income.category !== 'pensaoAlimenticia')
@@ -907,7 +899,6 @@ export const useIncomeStore = defineStore('income', () => {
     loadAccount,
     retryLoad,
     registrations,
-    items,
     taxableTotal,
     exemptTotal,
     exclusiveTaxationTotal,
