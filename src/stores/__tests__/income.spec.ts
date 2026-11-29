@@ -8,6 +8,7 @@ import {
   buildTaxInput,
   emptyHousehold,
   estimateTax,
+  hasOwnRules,
   incomeEntryError,
   incomeEntryWarnings,
   inssCeilingWarning,
@@ -564,8 +565,18 @@ describe('INSS and income tax checks against the payslip calculation', () => {
       dependentes: 2,
       deducaoDependentes: 37_918,
       folha: { inss: 71_151, irrf: 46_565 },
+      ownRules: false,
     })
-    expect(rows[1]?.folha).toBeNull()
+    expect(rows[1]).toMatchObject({ folha: null, ownRules: true })
+  })
+
+  it('treats only rent, freelance work and retirement as income with rules of its own', () => {
+    expect(hasOwnRules('clt')).toBe(false)
+    expect(hasOwnRules('proLabore')).toBe(false)
+    expect(hasOwnRules('pensaoAlimenticia')).toBe(false)
+    expect(hasOwnRules('alugueis')).toBe(true)
+    expect(hasOwnRules('autonomo')).toBe(true)
+    expect(hasOwnRules('aposentadoria')).toBe(true)
   })
 })
 
@@ -635,8 +646,9 @@ describe('income store · companies, 13º and PLR (RF-12)', () => {
     await store.saveDraft()
 
     expect(store.statementCount).toBe(2)
+    // Pró-labore counts as a company and has a salary's annual adjustment: only the rent is left.
     expect(store.estimateStatus).toEqual([
-      'O resultado considera só salários. Você lançou: Aluguéis, Pró-labore.',
+      'O resultado considera só salários. Você lançou: Aluguéis.',
     ])
   })
 
@@ -714,6 +726,39 @@ describe('income store · status of the estimate on the Home (RF-14)', () => {
     expect(store.estimateStatus).toEqual([
       'O resultado considera só salários. Você lançou: Aluguéis.',
     ])
+  })
+
+  it('does not call pró-labore or received alimony income with rules of its own', async () => {
+    const store = useIncomeStore()
+    fillDraft(store, { salary: 'R$ 3.000,00' })
+    store.draftIncomes[0]!.category = 'proLabore'
+    await store.saveDraft()
+    Object.assign(store.draftIncomes[0]!, {
+      category: 'pensaoAlimenticia',
+      amount: 'R$ 800,00',
+    })
+    await store.saveDraft()
+
+    expect(store.estimateStatus).toEqual([])
+  })
+
+  it('lists every reason at once, in the order of the issue', async () => {
+    const store = useIncomeStore()
+    await store.setExpectedStatements(2)
+    fillDraft(store, { salary: 'R$ 6.500,00', inss: 'R$ 711,51', irrf: 'R$ 248,42' })
+    await store.saveDraft()
+    Object.assign(store.draftIncomes[0]!, { category: 'autonomo', amount: 'R$ 900,00' })
+    await store.saveDraft()
+    Object.assign(store.draftIncomes[0]!, { category: 'alugueis', amount: 'R$ 1.500,00' })
+    await store.saveDraft()
+    await store.saveDependent({ ...emptyDependent(), apelido: 'Bia', teve_renda_propria: true })
+
+    expect(store.estimateStatus).toEqual([
+      'Falta lançar 1 empresa que pagou salário.',
+      'Falta o informe de rendimentos de Bia.',
+      'O resultado considera só salários. Você lançou: Autônomo / Freelance, Aluguéis.',
+    ])
+    expect(store.taxEstimate).toMatchObject({ ok: true })
   })
 })
 
