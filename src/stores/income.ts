@@ -208,6 +208,8 @@ export interface PayrollRow {
   id: string
   // The income category, for notes about what the engine treats as salary.
   label: string
+  // Rent, freelance work or retirement: the annual result treats it as salary (see `hasOwnRules`).
+  ownRules: boolean
   // What names the source on screen: the company, or the category when it has none.
   title: string
   informado: { bruto: number; inss: number; irrf: number }
@@ -235,6 +237,7 @@ export const buildPayrollRows = (
         return {
           id: `${registration.id}-${income.id}`,
           label: incomeCategoryLabels[income.category],
+          ownRules: hasOwnRules(income.category),
           title: sourceTitle(income),
           informado: {
             bruto: cents(income.amount),
@@ -349,9 +352,16 @@ export const holderStatementCount = (registrations: readonly IncomeRegistration[
         cents(income.amount) > 0,
     ).length
 
+// Income the engine does not calculate by its own rules, but as if it were a salary: rent and
+// freelance work (carnê-leão), retirement (the exempt share after 65). Pró-labore has the same
+// informe and the same annual adjustment as a salary, and received alimony is exempt.
+export const hasOwnRules = (category: IncomeCategory) =>
+  !SALARY_CATEGORIES.includes(category) && category !== 'pensaoAlimenticia'
+
 // RF-14: why the estimate is still provisional, one sentence per reason, for the status on the
-// Home. Each dependent with income of their own needs their statement; income that isn't salary
-// goes through the engine as if it were (its own rules are outside the MVP).
+// Home: a company still missing, each dependent with income of their own whose statement is
+// missing, and income with rules of its own, which goes through the engine as if it were salary.
+// The questionnaire and the triage add their reasons with RF-10 (#11).
 export const pendingReasons = (
   registrations: readonly IncomeRegistration[],
   household: Household,
@@ -379,8 +389,7 @@ export const pendingReasons = (
           (income) =>
             cents(income.amount) > 0 &&
             isIncludedIncome(income, household) &&
-            income.category !== 'clt' &&
-            income.category !== 'pensaoAlimenticia',
+            hasOwnRules(income.category),
         )
         .map((income) => incomeCategoryLabels[income.category]),
     ),
@@ -677,14 +686,6 @@ export const useIncomeStore = defineStore('income', () => {
       : (dependents.value.find((dependent) => dependent.id === income.dependentId)?.apelido ??
         'Dependente removido')
 
-  const items = computed(() =>
-    includedIncomes.value.map((income) => ({
-      id: 'income-' + income.id,
-      label: sourceTitle(income) + ' · ' + incomeOwner(income),
-      amount: String(annualIncomeAmounts(income).rendimentos_centavos),
-      icon: 'income' as const,
-    })),
-  )
   const taxableTotal = computed(() =>
     includedIncomes.value
       .filter((income) => income.category !== 'pensaoAlimenticia')
@@ -907,7 +908,6 @@ export const useIncomeStore = defineStore('income', () => {
     loadAccount,
     retryLoad,
     registrations,
-    items,
     taxableTotal,
     exemptTotal,
     exclusiveTaxationTotal,

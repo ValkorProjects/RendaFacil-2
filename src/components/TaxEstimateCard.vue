@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { parametros } from '@/irpf'
 import type { PayrollRow, TaxEstimate } from '@/stores/income'
 import { formatCurrency } from '@/utils/currency'
 import { describeTaxResult, formatRate } from '@/utils/taxResult'
 
 // `pending`: the reasons the estimate is provisional (RF-14). When given, the card shows the
-// status, complete or provisional, with each reason.
+// status, complete or provisional, with each reason (the Home). Without it (Rendas), a note says
+// which income was treated as salary.
 const props = defineProps<{
   estimate: TaxEstimate | null
   payroll: PayrollRow[]
@@ -17,10 +19,13 @@ const props = defineProps<{
 // TODO: let the user pick a specific month. Férias, 13º and raises make months differ, and the
 // monthly view assumes the same salary all year.
 const view = ref<'anual' | 'mensal'>('anual')
-// Categories other than CLT go through the engine as if they were salary.
-const untreated = computed(() => [
-  ...new Set(props.payroll.filter((row) => !row.folha).map((row) => row.label)),
-])
+// Rent, freelance work and retirement go through the engine as if they were salary. With the
+// status, its reasons already say so.
+const untreated = computed(() =>
+  props.pending
+    ? []
+    : [...new Set(props.payroll.filter((row) => row.ownRules).map((row) => row.label))],
+)
 const showMonthly = computed(() => view.value === 'mensal' && props.payroll.length > 0)
 
 // Informed minus calculated, ignoring differences under the R$ 0,10 rounding tolerance.
@@ -38,6 +43,12 @@ const headline = computed(() => (result.value ? describeTaxResult(result.value.r
 const otherModel = computed(() =>
   result.value?.modelo === 'completo' ? result.value.simplificado : result.value?.completo,
 )
+// The simplified discount is a share of the income up to a ceiling: say both, so a capped value
+// does not look like a wrong 20%.
+const simplifiedRule = (() => {
+  const { percentual, teto } = parametros(2026).simplificado
+  return `${percentual}%, até ${formatCurrency(teto)}`
+})()
 </script>
 
 <template>
@@ -181,7 +192,7 @@ const otherModel = computed(() =>
 
     <template v-else-if="result && headline && otherModel">
       <h2 id="tax-estimate-title" class="headline">
-        <span>{{ headline.label }}</span>
+        <span>{{ headline.amount ? `${headline.label}:` : headline.label }}</span>
         <strong v-if="headline.amount">{{ formatCurrency(headline.amount) }}</strong>
       </h2>
       <p class="line">
@@ -249,7 +260,7 @@ const otherModel = computed(() =>
                 <td>—</td>
               </tr>
               <tr class="deduction">
-                <th scope="row">Desconto simplificado (20%)</th>
+                <th scope="row">Desconto simplificado ({{ simplifiedRule }})</th>
                 <td>—</td>
                 <td>{{ formatCurrency(result.simplificado.deducoes) }}</td>
               </tr>
